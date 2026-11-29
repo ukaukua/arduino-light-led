@@ -1,7 +1,11 @@
+#include <stdint.h>
 #define F_CPU 16000000UL
 #define BAUD 9600
-#define MYUBRR F_CPU/16/BAUD-1
+#define MYUBRR (F_CPU/16/BAUD-1)
 #include <avr/io.h>
+#include <avr/sleep.h>
+#include <util/delay.h>
+
 
 
 #define LED_PIN PB5
@@ -9,12 +13,14 @@
 #define THRESHOLD_ON 128
 #define THRESHOLD_OFF 100
 
+char* msg  = "Analog to digital conversion result: ";
+
 void uart_init(unsigned int ubrr){
     // Setting baud rate
     UBRR0H = (unsigned char)(ubrr>>8);
     UBRR0L = (unsigned char)ubrr;
-    // Enable receiver and transmitter
-    UCSR0B = (1<<RXEN0)|(1<<TXEN0);
+    // Enable transmitter
+    UCSR0B = (1<<TXEN0);
     // Set frame format: 8 data, 2 stop bit
     UCSR0C = (1 << USBS0) | (3<<UCSZ00);
 }
@@ -25,9 +31,36 @@ void uart_send_char(unsigned char c){
     UDR0 = c;
 }
 
-void uart_send_string(unsigned char s){}
+void uart_send_string(char* s){
+    char* ptr = s;
+    while (*ptr != '\0'){
+        uart_send_char(*ptr);
+        ptr++;
+    }
+}
 
-void uart_send_number(unsigned int n){}
+unsigned char uint8_t_to_ascii(unsigned char num){
+    return num + 48;
+}
+
+void uart_send_number(uint8_t n){
+    unsigned char digits [3] = {255,255,255};
+    uint8_t i = 0;
+    while (n >= 10){
+        digits[i] = uint8_t_to_ascii(n % 10);
+        n = n / 10;
+        i++;
+    }
+    digits[i] = uint8_t_to_ascii(n);
+
+    while (i > 0){
+        uart_send_char(digits[i]);
+        i--;
+    }
+    uart_send_char(digits[i]);
+    uart_send_char('\n'); // Send a newline.
+    uart_send_char('\r'); // Send a newline.
+}
 
 void init_adc(void){
     ADCSRA |= (1 << ADEN); // Enable analog to digital conversion
@@ -59,10 +92,12 @@ int main(void){
         uint8_t x = adc_read();
         if (x > THRESHOLD_ON){
             PORTB &= ~(1<<PB5);
-            uart_send_char(x);
         }
         else if (x < THRESHOLD_OFF){
             PORTB |= (1<<PB5);
         }
+        uart_send_string(msg);
+        uart_send_number(x);
+        _delay_ms(200);
     }
 }
